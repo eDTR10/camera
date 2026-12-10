@@ -439,7 +439,7 @@ dialog#lightbox::backdrop { background: rgba(8,5,3,.86); }
 }
 .qg-btn.on { background: linear-gradient(#ffc95a, #d98d17); color: #2b1800; border-color: #5a3500; text-shadow: none; }
 .qg-btn[hidden] { display: none; }
-#qgAdd.small { padding: 0; width: 40px; font-size: 18px; }
+#qgAdd.small, .qg-btn.small-icon { padding: 0; width: 40px; font-size: 18px; }
 @media (max-width: 1020px) { .quick-ghost { display: flex; } }
 body.fs .quick-ghost { display: none; }
 /* format chips in the viewfinder, like a phone camera's ratio button */
@@ -503,10 +503,41 @@ body.fs .fs-bar {
   body.fs .fs-lcd { order: 0; width: 150px; }
 }
 
+/* ---------- settings sheet (phones / tablets) ---------- */
+.plate-key { display: none; padding: 7px 14px; font-size: 11px; }
+.sheet-backdrop { position: fixed; inset: 0; z-index: 74; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .22s; }
+.sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 75; max-width: 640px; margin: 0 auto; max-height: 80vh;
+  display: flex; flex-direction: column; border-radius: 20px 20px 0 0;
+  background:
+    radial-gradient(rgba(255,255,255,.04) 1px, transparent 1.4px) 0 0 / 4px 4px,
+    linear-gradient(180deg, #2a2727, #1a1818);
+  box-shadow: 0 -12px 30px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.08);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  transform: translateY(105%); visibility: hidden;
+  transition: transform .28s cubic-bezier(.2,.9,.3,1), visibility 0s .28s;
+}
+body.sheet-open .sheet { transform: none; visibility: visible; transition: transform .28s cubic-bezier(.2,.9,.3,1); }
+body.sheet-open .sheet-backdrop { opacity: 1; pointer-events: auto; }
+.sheet-grip { width: 42px; height: 4px; border-radius: 2px; background: #5a5652; margin: 8px auto 2px; flex: none; }
+.sheet-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px 10px; border-bottom: 1px dashed rgba(239,230,208,.14); flex: none; }
+.sheet-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; flex: 1; }
+.sheet-tabs .key, .sheet-close { padding: 10px 8px; }
+.sheet-body { overflow-y: auto; padding: 12px 14px 18px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.sheet .panel { border: 0; box-shadow: none; background: none; padding: 0; margin: 0; }
+.sheet[data-tab="camera"] .panel.right, .sheet[data-tab="ghost"] .panel.left { display: none; }
+
 /* ---------- responsive ---------- */
 @media (max-width: 1020px) {
+  .plate-key { display: inline-block; }
+  .camera { display: flex; flex-direction: column; gap: 10px; }
+  .body { display: contents; }
+  .finder { order: 1; }
+  .plate { order: 2; border-radius: 14px 14px 22px 22px; margin: 0 10px; }
+  .plate { padding: 12px 18px 14px; gap: 12px; }
+  .lcd { width: 240px; }
   .body { grid-template-columns: 1fr 1fr; }
-  .finder { grid-column: 1 / -1; order: -1; }
+  .finder { grid-column: 1 / -1; }
   .finder-inner { height: clamp(300px, 62vh, 620px); }
   .panel { align-self: stretch; }
 }
@@ -515,12 +546,6 @@ body.fs .fs-bar {
   .camera { border-radius: 24px; padding: 8px 6px 12px; }
   .screw { display: none; }
   /* phones: viewfinder on top, dial + LCD + shutter right under it (thumb reach), then the panels */
-  .camera { display: flex; flex-direction: column; gap: 10px; }
-  .body { display: contents; }
-  .finder { order: 1; }
-  .plate { order: 2; }
-  .panel.left { order: 3; margin: 0 4px; }
-  .panel.right { order: 4; margin: 0 4px; }
   .plate { grid-template-columns: auto 1fr auto; padding: 10px 12px; gap: 8px; border-radius: 14px 14px 22px 22px; margin: 0; }
   .brand { font-size: 20px; } .brand em { font-size: 11px; }
   .brand-sub, .dial-label, .shutter-label, .step { display: none; }
@@ -573,6 +598,7 @@ const HTML = String.raw`
           <div class="lcd-row small"><span id="lcdTimer">TIMER OFF</span><span id="lcdFlash">&#9889;OFF</span><span>EXP <b id="lcdCount">00</b></span></div>
         </div>
         <div class="brand-sub">MATCH THE POSE &middot; SNAP THE SHOT</div>
+        <button class="key plate-key" id="openSettings" aria-label="Open settings">&#9881; Settings</button>
       </div>
 
       <div class="shutter-wrap">
@@ -660,6 +686,7 @@ const HTML = String.raw`
               <button class="qg-btn" id="qgAdd" aria-label="Add a pose reference photo">+ POSE</button>
               <button class="qg-btn" id="qgShow" aria-label="Show or hide the pose ghost" hidden>GHOST ON</button>
               <button class="qg-btn" id="qgMode" aria-label="Change the ghost style" hidden>GHOST</button>
+              <button class="qg-btn small-icon" id="qgMore" aria-label="Pose ghost settings">&#9881;</button>
             </div>
             <div class="fs-bar" id="fsBar">
               <div class="fs-group">
@@ -729,6 +756,18 @@ const HTML = String.raw`
 <input type="file" id="file" accept="image/*" hidden>
 <div class="toast" id="toast" hidden></div>
 <div class="screen-flash" id="screenFlash"></div>
+<div class="sheet-backdrop" id="sheetBackdrop"></div>
+<section class="sheet" id="sheet" data-tab="camera" aria-label="Settings" aria-hidden="true">
+  <div class="sheet-grip"></div>
+  <div class="sheet-head">
+    <div class="sheet-tabs" id="sheetTabs">
+      <button class="key" data-v="camera">Camera</button>
+      <button class="key" data-v="ghost">Pose ghost</button>
+    </div>
+    <button class="key sheet-close" id="sheetClose" aria-label="Close settings">&#10005;</button>
+  </div>
+  <div class="sheet-body" id="sheetBody"></div>
+</section>
 
 <dialog id="lightbox">
   <div class="lb">
@@ -1241,6 +1280,7 @@ function fitGhost() {
 }
 
 function setGhost(src, iw, ih, thumbUrl, ownUrl = null) {
+  if (typeof closeSheet === 'function') closeSheet();
   if (ghost.ownUrl) URL.revokeObjectURL(ghost.ownUrl);
   Object.assign(ghost, { src, iw, ih, ownUrl, hidden: false });
   thumb.src = thumbUrl; thumb.hidden = false; drop.classList.add('has');
@@ -1628,6 +1668,27 @@ function syncFsBar() {
 }
 $('#qgAdd').addEventListener('click', () => fileInput.click());
 $('#qgShow').addEventListener('click', () => { ghost.hidden = !ghost.hidden; positionGhost(); syncGhostUI(); });
+/* settings sheet: on compact screens the option panels move into it */
+const sheet = $('#sheet'), sheetBody = $('#sheetBody');
+const panelL = $('.panel.left'), panelR = $('#rightPanel'), bodyEl = $('.body'), finderEl = $('.finder');
+const compact = matchMedia('(max-width: 1020px)');
+const paintSheetTab = bindSeg($('#sheetTabs'), () => sheet.dataset.tab, v => { sheet.dataset.tab = v; sheetBody.scrollTop = 0; });
+function openSheet(tab = 'camera') {
+  sheet.dataset.tab = tab; paintSheetTab(); sheetBody.scrollTop = 0;
+  document.body.classList.add('sheet-open'); sheet.setAttribute('aria-hidden', 'false');
+}
+function closeSheet() { document.body.classList.remove('sheet-open'); sheet.setAttribute('aria-hidden', 'true'); }
+function placePanels() {
+  if (compact.matches) { if (panelL.parentNode !== sheetBody) sheetBody.append(panelL, panelR); }
+  else { closeSheet(); if (panelL.parentNode !== bodyEl) { bodyEl.insertBefore(panelL, finderEl); bodyEl.append(panelR); } }
+}
+if (compact.addEventListener) compact.addEventListener('change', placePanels); else if (compact.addListener) compact.addListener(placePanels);
+placePanels();
+$('#openSettings').addEventListener('click', () => openSheet('camera'));
+$('#qgMore').addEventListener('click', () => openSheet('ghost'));
+$('#sheetClose').addEventListener('click', closeSheet);
+$('#sheetBackdrop').addEventListener('click', closeSheet);
+
 $('#qgMode').addEventListener('click', () => {
   const order = ['ghost', 'lines', 'both'];
   $(`#ghostMode [data-v="${order[(order.indexOf(ghost.mode) + 1) % 3]}"]`).click();
@@ -1872,6 +1933,7 @@ $('#flipCam').addEventListener('click', () => {
 
 /* keyboard */
 window.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.body.classList.contains('sheet-open')) { closeSheet(); return; }
   if (lightbox.open || e.ctrlKey || e.metaKey || e.altKey) return;
   if (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName)) return;
   if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); pressShutter(); }
