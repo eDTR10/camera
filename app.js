@@ -239,7 +239,12 @@ body { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
 .key.wide { width: 100%; }
 .key.dim:not([aria-pressed="true"]) { opacity: .5; }
 
-.ratio-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.ratio-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.o-ico { display: inline-block; flex: none; border: 1.5px solid currentColor; border-radius: 2px; vertical-align: -2px; transition: width .25s, height .25s; }
+.o-ico.land { width: 15px; height: 10px; } .o-ico.port { width: 10px; height: 15px; } .o-ico.sq { width: 12px; height: 12px; }
+#orientSeg .key { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.stage.spin { animation: stageSpin .42s cubic-bezier(.3,1.25,.5,1); }
+@keyframes stageSpin { from { transform: rotate(-90deg) scale(.72); opacity: .35; } }
 .ratio-grid .key { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 7px 2px 6px; font-size: 10px; }
 .ratio-grid .key i { display: block; border: 1.5px solid currentColor; border-radius: 2px; opacity: .85; }
 
@@ -437,6 +442,11 @@ dialog#lightbox::backdrop { background: rgba(8,5,3,.86); }
 #qgAdd.small { padding: 0; width: 40px; font-size: 18px; }
 @media (max-width: 1020px) { .quick-ghost { display: flex; } }
 body.fs .quick-ghost { display: none; }
+/* format chips in the viewfinder, like a phone camera's ratio button */
+.format-chips { position: absolute; left: 16px; bottom: 16px; z-index: 3; display: flex; gap: 6px; }
+.fmt-rot { display: flex; align-items: center; gap: 7px; font-size: 16px; }
+body.fs .format-chips { left: calc(12px + env(safe-area-inset-left, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+@media (orientation: portrait) { body.fs .format-chips { bottom: calc(162px + env(safe-area-inset-bottom, 0px)); } }
 .fs-bar { display: none; }
 html.fs-lock, body.fs { overflow: hidden; }
 body.fs .finder-inner {
@@ -578,8 +588,12 @@ const HTML = String.raw`
     <main class="body">
 
       <aside class="panel left">
-        <h3 class="eng">Aspect</h3>
+        <h3 class="eng">Format</h3>
         <div class="ratio-grid" id="ratios"></div>
+        <div class="seg" id="orientSeg">
+          <button class="key" data-v="land"><i class="o-ico land"></i>Landscape</button>
+          <button class="key" data-v="port"><i class="o-ico port"></i>Portrait</button>
+        </div>
 
         <h3 class="eng">Self timer</h3>
         <div class="seg" id="timerSeg">
@@ -638,6 +652,10 @@ const HTML = String.raw`
               </div>
             </div>
             <button class="fs-open" id="fsOpen" aria-label="Full screen" title="Full screen (F)">&#x26F6;</button>
+            <div class="format-chips" id="formatChips">
+              <button class="qg-btn" id="fmtRatio" aria-label="Change aspect ratio">4:3</button>
+              <button class="qg-btn fmt-rot" id="fmtRotate" aria-label="Rotate the frame between landscape and portrait"><i class="o-ico land" id="fmtIco"></i>&#10227;</button>
+            </div>
             <div class="quick-ghost" id="quickGhost">
               <button class="qg-btn" id="qgAdd" aria-label="Add a pose reference photo">+ POSE</button>
               <button class="qg-btn" id="qgShow" aria-label="Show or hide the pose ghost" hidden>GHOST ON</button>
@@ -768,17 +786,24 @@ const FILTERS = [
                          hot: .16, leak: [-.05, -.05, 'rgba(255,60,30,.45)'], vignette: .55, grain: .32 },
 ];
 const STEP = 360 / FILTERS.length;
-const RATIOS = ['1:1', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16', '4:5'];
+const BASES = ['1:1', '4:3', '3:2', '16:9', '5:4'];             // formats; each one can be landscape or portrait
+const baseOf = r => { const [a, b] = r.split(':').map(Number); return a >= b ? `${a}:${b}` : `${b}:${a}`; };
+const withOrient = (base, portrait) => { const [a, b] = base.split(':'); return portrait && a !== b ? `${b}:${a}` : base; };
 const isPhone = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const ratioValue = r => { const [a, b] = r.split(':').map(Number); return a / b; };
 
 /* ------------------------------------------------------------------ */
 /* Settings (kept in localStorage)                                     */
 /* ------------------------------------------------------------------ */
-const DEFAULTS = { ratio: '4:3', filter: 0, timer: 0, mirror: true, grid: false, stamp: false, frame: 'none', sound: true, burn: false, flash: 'off' };
+const DEFAULTS = { ratio: '4:3', portrait: false, filter: 0, timer: 0, mirror: true, grid: false, stamp: false, frame: 'none', sound: true, burn: false, flash: 'off' };
 const S = { ...DEFAULTS };
 try { Object.assign(S, JSON.parse(localStorage.getItem('posematic35') || '{}')); } catch { /* ignore */ }
-if (!RATIOS.includes(S.ratio)) S.ratio = DEFAULTS.ratio;
+{
+  const r = /^\d+:\d+$/.test(String(S.ratio)) ? String(S.ratio) : DEFAULTS.ratio;
+  let base = baseOf(r); if (!BASES.includes(base)) base = DEFAULTS.ratio;
+  if (typeof S.portrait !== 'boolean') { const [a, b] = r.split(':').map(Number); S.portrait = a < b; }
+  S.ratio = withOrient(base, S.portrait);
+}
 S.filter = mod(Number(S.filter) || 0, FILTERS.length);
 if (!['off', 'on', 'light'].includes(S.flash)) S.flash = 'off';
 const persist = () => { try { localStorage.setItem('posematic35', JSON.stringify(S)); } catch { /* ignore */ } };
@@ -1641,14 +1666,22 @@ $('#filterNext').addEventListener('click', () => stepFilter(1));
   });
 }
 
-/* aspect buttons */
+/* format buttons: the shape, shown in the current orientation */
 const ratioBox = $('#ratios');
-for (const r of RATIOS) {
+for (const r of BASES) {
   const b = document.createElement('button'); b.className = 'key'; b.dataset.v = r;
-  const [a, c] = r.split(':').map(Number), k = 16 / Math.max(a, c);
-  const i = document.createElement('i'); i.style.width = a * k + 'px'; i.style.height = c * k + 'px';
-  b.append(i, document.createTextNode(r)); b.setAttribute('aria-label', 'Aspect ratio ' + r);
+  b.append(document.createElement('i'), document.createElement('span'));
   ratioBox.append(b);
+}
+function paintRatioButtons() {
+  for (const b of $$('button', ratioBox)) {
+    const r = withOrient(b.dataset.v, S.portrait), [a, c] = r.split(':').map(Number), k = 16 / Math.max(a, c);
+    const i = b.querySelector('i'); i.style.width = a * k + 'px'; i.style.height = c * k + 'px';
+    b.querySelector('span').textContent = r; b.setAttribute('aria-label', 'Aspect ratio ' + r);
+  }
+  const [a, c] = S.ratio.split(':').map(Number);
+  $('#fmtRatio').textContent = S.ratio;
+  $('#fmtIco').className = 'o-ico ' + (a === c ? 'sq' : a > c ? 'land' : 'port');
 }
 
 function bindSeg(el, get, set) {
@@ -1661,7 +1694,27 @@ function setRatio(v) {
   S.ratio = v; persist(); layoutStage(); updateLcd();
   if (ghost.canvas) { fitGhost(); positionGhost(); syncGhostUI(); }
 }
-const paintRatio = bindSeg(ratioBox, () => S.ratio, setRatio);
+function setFormat(base, portrait, spin = false) {
+  S.portrait = portrait;
+  const next = withOrient(base, portrait), changed = next !== S.ratio;
+  setRatio(next);
+  paintRatio(); paintOrient(); paintRatioButtons();
+  if (spin && changed) { stage.classList.remove('spin'); void stage.offsetWidth; stage.classList.add('spin'); }
+}
+function rotateFormat() {
+  const base = baseOf(S.ratio);
+  if (base === '1:1') {
+    S.portrait = !S.portrait; persist(); paintOrient(); paintRatioButtons();
+    toast('1:1 is square, so it looks the same both ways.'); return;
+  }
+  setFormat(base, !S.portrait, true);
+}
+const paintRatio = bindSeg(ratioBox, () => baseOf(S.ratio), v => setFormat(v, S.portrait));
+const paintOrient = bindSeg($('#orientSeg'), () => (S.portrait ? 'port' : 'land'), v => setFormat(baseOf(S.ratio), v === 'port', true));
+const nextFormat = () => setFormat(BASES[mod(BASES.indexOf(baseOf(S.ratio)) + 1, BASES.length)], S.portrait);
+$('#fmtRatio').addEventListener('click', nextFormat);
+$('#fmtRotate').addEventListener('click', rotateFormat);
+paintRatioButtons();
 const paintTimer = bindSeg($('#timerSeg'), () => S.timer, v => { S.timer = Number(v); persist(); updateLcd(); });
 
 function setFlash(v) {
@@ -1762,7 +1815,7 @@ $('#fsShutter').addEventListener('click', pressShutter);
 $('#fsPrev').addEventListener('click', () => stepFilter(-1));
 $('#fsNext').addEventListener('click', () => stepFilter(1));
 $('#fsCam').addEventListener('click', () => $('#flipCam').click());
-$('#fsRatio').addEventListener('click', () => { setRatio(RATIOS[mod(RATIOS.indexOf(S.ratio) + 1, RATIOS.length)]); paintRatio(); });
+$('#fsRatio').addEventListener('click', nextFormat);
 $('#fsTimer').addEventListener('click', () => { const t = [0, 3, 10]; S.timer = t[mod(t.indexOf(S.timer) + 1, t.length)]; persist(); updateLcd(); paintTimer(); });
 $('#fsGhost').addEventListener('click', () => {
   if (!ghost.canvas) { fileInput.click(); return; }
@@ -1826,6 +1879,7 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'ArrowLeft') stepFilter(-1);
   else if (e.key.toLowerCase() === 'h' && ghost.canvas) { ghost.hidden = !ghost.hidden; positionGhost(); syncGhostUI(); }
   else if (e.key.toLowerCase() === 'g') { $('#optGrid').click(); }
+  else if (e.key.toLowerCase() === 'r') rotateFormat();
   else if ((e.key === '[' || e.key === ']') && ghost.canvas) {
     ghost.rot = wrapAngle(ghost.rot + (e.key === ']' ? 1 : -1) * Math.PI / 36); positionGhost(); syncGhostSliders();
   }
