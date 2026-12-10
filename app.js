@@ -445,6 +445,11 @@ body.fs .quick-ghost { display: none; }
 /* format chips in the viewfinder, like a phone camera's ratio button */
 .format-chips { position: absolute; left: 16px; bottom: 16px; z-index: 3; display: flex; gap: 6px; }
 .fmt-rot { display: flex; align-items: center; gap: 7px; font-size: 16px; }
+.cam-switch { position: absolute; right: 16px; bottom: 16px; z-index: 3; display: none; align-items: center; gap: 6px; }
+.cam-switch span { font-size: 16px; display: inline-block; transition: transform .35s; }
+.cam-switch.turn span { transform: rotateY(180deg); }
+@media (max-width: 1020px) { .cam-switch { display: flex; } }
+body.fs .cam-switch { display: none; }
 body.fs .format-chips { left: calc(12px + env(safe-area-inset-left, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 @media (orientation: portrait) { body.fs .format-chips { bottom: calc(162px + env(safe-area-inset-bottom, 0px)); } }
 .fs-bar { display: none; }
@@ -682,6 +687,7 @@ const HTML = String.raw`
               <button class="qg-btn" id="fmtRatio" aria-label="Change aspect ratio">4:3</button>
               <button class="qg-btn fmt-rot" id="fmtRotate" aria-label="Rotate the frame between landscape and portrait"><i class="o-ico land" id="fmtIco"></i>&#10227;</button>
             </div>
+            <button class="qg-btn cam-switch" id="qgCam" aria-label="Switch between front and back camera"><span>&#8644;</span> CAMERA</button>
             <div class="quick-ghost" id="quickGhost">
               <button class="qg-btn" id="qgAdd" aria-label="Add a pose reference photo">+ POSE</button>
               <button class="qg-btn" id="qgShow" aria-label="Show or hide the pose ghost" hidden>GHOST ON</button>
@@ -1876,6 +1882,7 @@ $('#fsShutter').addEventListener('click', pressShutter);
 $('#fsPrev').addEventListener('click', () => stepFilter(-1));
 $('#fsNext').addEventListener('click', () => stepFilter(1));
 $('#fsCam').addEventListener('click', () => $('#flipCam').click());
+$('#qgCam').addEventListener('click', e => { e.currentTarget.classList.toggle('turn'); $('#flipCam').click(); });
 $('#fsRatio').addEventListener('click', nextFormat);
 $('#fsTimer').addEventListener('click', () => { const t = [0, 3, 10]; S.timer = t[mod(t.indexOf(S.timer) + 1, t.length)]; persist(); updateLcd(); paintTimer(); });
 $('#fsGhost').addEventListener('click', () => {
